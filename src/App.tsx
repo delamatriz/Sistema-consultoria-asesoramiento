@@ -450,7 +450,8 @@ function ScreenCarga({ onNext, currentUser, userProfile, onLoginRequired }: any)
           usuario_nombre: userProfile?.nombre || '',
           usuario_email: currentUser.email,
           direccion_inmueble: direccionInmueble,
-          descripcion
+          descripcion,
+          destinatario: 'delamatriz@gmail.com'
         }, 'd1aTzq_ytY2X8Mrdn');
       } catch(emailErr) {
         console.error('Email error:', emailErr);
