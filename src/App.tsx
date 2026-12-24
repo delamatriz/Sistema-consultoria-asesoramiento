@@ -181,7 +181,7 @@ export default function App() {
         else if (status === 'EN ANÁLISIS') navigate('user_analizando', id);
         else navigate('user_seguimiento', id);
       }} onBack={() => navigate('user_home')} />;
-      case 'user_detalle': return <ScreenDetalle caseId={selectedCaseId} onBack={()=> navigate('user_historial')} onEscalate={()=> navigate('user_opciones')} onAsignar={(id: string) => { setSeleccionado(id); }} />;
+      case 'user_detalle': return <ScreenDetalle caseId={selectedCaseId} onBack={()=> navigate('user_historial')} onEscalate={()=> navigate('user_opciones')} />;
       case 'user_opciones': return <ScreenOpciones caseId={selectedCaseId} onSelect={(service) => { setSelectedService(service); navigate('user_metodo_pago'); }} onBack={() => navigate('user_detalle')} />;
       case 'user_pago': return <ScreenPago service={selectedService} onConfirm={() => navigate('user_metodo_pago')} onBack={() => navigate('user_opciones')} />;
       case 'user_metodo_pago': return <ScreenMetodoPago caseId={selectedCaseId} currentUser={currentUser} selectedService={selectedService} onBack={() => navigate('user_opciones')} onDone={() => navigate('user_historial')} />;
@@ -865,7 +865,7 @@ function PanelADashboard({ currentUser, userProfile, onCase, onLogout, onBibliot
       setLoading(false);
     };
     fetchCasos();
-  }, [currentUser]);
+  }, [currentUser, verArchivados]);
 
   const casosActivos = casos.filter(c => !['RESPONDIDA', 'CERRADA'].includes(c.estado)).length;
   const casosRespondidos = casos.filter(c => c.estado === 'RESPONDIDA').length;
@@ -909,7 +909,7 @@ function PanelADashboard({ currentUser, userProfile, onCase, onLogout, onBibliot
       </div>
 
       {/* Casos recientes */}
-      <label style={styles.label}>CASOS RECIENTES</label><div style={{ display: 'flex', gap: '10px', margin: '10px 0' }}><button onClick={() => { setVerArchivados(false); fetchCasos(); }} style={{ padding: '6px 14px', fontSize: '11px', fontWeight: 900, borderRadius: '4px', border: '1px solid #B21F24', backgroundColor: verArchivados ? 'transparent' : '#B21F24', color: verArchivados ? '#B21F24' : '#FFFFFF', cursor: 'pointer', flex: 1 }}>ACTIVOS</button><button onClick={() => { setVerArchivados(true); fetchCasos(); }} style={{ padding: '6px 14px', fontSize: '11px', fontWeight: 900, borderRadius: '4px', border: '1px solid #B21F24', backgroundColor: verArchivados ? '#B21F24' : 'transparent', color: verArchivados ? '#FFFFFF' : '#B21F24', cursor: 'pointer', flex: 1 }}>ARCHIVADOS</button></div>
+      <label style={styles.label}>CASOS RECIENTES</label><div style={{ display: 'flex', gap: '10px', margin: '10px 0' }}><button onClick={() => { setVerArchivados(false); }} style={{ padding: '6px 14px', fontSize: '11px', fontWeight: 900, borderRadius: '4px', border: '1px solid #B21F24', backgroundColor: verArchivados ? 'transparent' : '#B21F24', color: verArchivados ? '#B21F24' : '#FFFFFF', cursor: 'pointer', flex: 1 }}>ACTIVOS</button><button onClick={() => { setVerArchivados(true); }} style={{ padding: '6px 14px', fontSize: '11px', fontWeight: 900, borderRadius: '4px', border: '1px solid #B21F24', backgroundColor: verArchivados ? '#B21F24' : 'transparent', color: verArchivados ? '#FFFFFF' : '#B21F24', cursor: 'pointer', flex: 1 }}>ARCHIVADOS</button></div>
       {loading ? <p style={{ color: THEME.gray }}>Cargando...</p> : (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '15px' }}>
           {casos.length === 0 ? (
@@ -1049,6 +1049,8 @@ function PanelBFicha({ caseId, onBack, onAdvanced, isDirectorView }: any) {
       }
     });
   }, [caseId]); useEffect(() => { if (!caseId) return; getDocs(collection(db,'Estudios',ESTUDIO_ID,'Casos',caseId,'Actuaciones')).then(snap => { setActuaciones(snap.docs.map(d => ({id:d.id,...d.data()}))); }); }, [caseId]);
+  useEffect(() => { if (!seleccionado) return; const q = query(collection(db,'Usuarios'), where('rol','==','arquitecto'), where('estudio_id','==',ESTUDIO_ID)); getDocs(q).then(snap => setArquitectos(snap.docs.map(d => ({id:d.id,...d.data()})))); }, [seleccionado]);
+  const asignarArquitecto = async (arquitectoId: string, arquitectoNombre: string) => { if (!seleccionado) return; setAsignando(true); try { await updateDoc(doc(db,'Estudios',ESTUDIO_ID,'Casos',seleccionado),{arquitecto_asignado:arquitectoId,arquitecto_nombre:arquitectoNombre,estado:'EN ANÁLISIS'}); setCaso((prev: any) => ({...prev,arquitecto_asignado:arquitectoId,arquitecto_nombre:arquitectoNombre,estado:'EN ANÁLISIS'})); setSeleccionado(null); try { const arqSnap = await getDoc(doc(db,'Usuarios',arquitectoId)); if (arqSnap.exists()) { const emailjs = await import('@emailjs/browser'); await emailjs.send('delamatriz','template_no31o7y',{asunto:'Nuevo caso asignado - De La Matriz',mensaje:'Hola '+arquitectoNombre+', se te asigno un nuevo caso.\n\nInmueble: '+(caso?.direccion_inmueble||'')+'\nDescripcion: '+(caso?.descripcion||''),destinatario:arqSnap.data().email},'d1aTzq_ytY2X8Mrdn'); } } catch(emailErr) { console.error('Email arquitecto:',emailErr); } } catch(e) { console.error('Error asignando:',e); } setAsignando(false); };
   const handleValidarYNotificar = async () => {
     if (!diagnostico.trim()) return;
     setGuardando(true);
@@ -1212,7 +1214,7 @@ function PanelBFicha({ caseId, onBack, onAdvanced, isDirectorView }: any) {
                   <button onClick={async () => {
                     await updateDoc(doc(db, 'Estudios', ESTUDIO_ID, 'Casos', caseId), { pago_estado: 'pagado' });
                     setCaso((prev: any) => ({ ...prev, pago_estado: 'pagado' }));
-                  }} style={{ backgroundColor: '#4CAF50', color: '#FFFFFF', border: 'none', padding: '10px', fontSize: '11px', fontWeight: 900, cursor: 'pointer', width: '100%', borderRadius: '6px', borderRadius: '4px' }}>
+                  }} style={{ backgroundColor: '#4CAF50', color: '#FFFFFF', border: 'none', padding: '10px', fontSize: '11px', fontWeight: 900, cursor: 'pointer', width: '100%', borderRadius: '6px' }}>
                     MARCAR COMO PAGADO
                   </button>
                 )}
@@ -1326,6 +1328,7 @@ function PanelB1Tablero({ caseId, onBack, onUserView }: any) {
 
 function PanelGConsultas({ onCase, onBack }: any) {
   const [casos, setCasos] = useState<any[]>([]);
+  const [verArchivados] = useState(false);
   const [filtro, setFiltro] = useState('TODOS');
   const [loading, setLoading] = useState(true);
   useEffect(() => {
@@ -1511,6 +1514,7 @@ function PanelEConfiguracion({ onBack, onTeam }: any) {
 // --- PANEL ARQUITECTO MIS CASOS ---
 function PanelAMisCasos({ currentUser, onBack, onCase }: any) {
   const [casos, setCasos] = useState<any[]>([]);
+  const [verArchivados] = useState(false);
   const [loading, setLoading] = useState(true);
   const [filtro, setFiltro] = useState<'todos' | 'activos' | 'respondidos'>('todos');
   useEffect(() => {
@@ -1575,6 +1579,7 @@ function PanelAMisCasos({ currentUser, onBack, onCase }: any) {
 // --- PANEL ARQUITECTO MI CUENTA ---
 function PanelAMiCuenta({ currentUser, onBack }: any) {
   const [casos, setCasos] = useState<any[]>([]);
+  const [verArchivados] = useState(false);
   const [loading, setLoading] = useState(true);
   const [filtroPago, setFiltroPago] = useState<'todos' | 'pendiente' | 'pagado'>('todos');
   useEffect(() => {
