@@ -74,6 +74,9 @@ const THEME = {
   fontFamily: '"Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif'
 };
 
+const MENSAJE_SIN_PERFIL = 'Tu cuenta existe pero no tiene un perfil en el sistema. Contactá al estudio para que lo habiliten.';
+const MENSAJE_ERROR_PERFIL = 'No pudimos cargar tu perfil. Revisá tu conexión e intentá de nuevo.';
+
 export default function App() {
   const [view, setView] = useState('user_home');
   const [menuOpen, setMenuOpen] = useState(false);
@@ -84,21 +87,64 @@ export default function App() {
   const [userProfile, setUserProfile] = useState<any>(null);
   const [loading, setLoading] = useState(true);
 
+  // En true mientras handleLogin/handleRegister cargan la sesión: el aviso de
+  // onAuthStateChanged se ignora para no leer el perfil dos veces.
+  const authEnCurso = useRef(false);
+
+  const vistaSegunRol = (rol?: string) =>
+    rol === 'director' ? 'director_dashboard' : rol === 'arquitecto' ? 'arquitecto_dashboard' : 'user_home';
+
+  const limpiarSesion = () => {
+    setCurrentUser(null);
+    setUserProfile(null);
+    setSelectedCaseId(null);
+    setSelectedService(null);
+    setMenuOpen(false);
+  };
+
+  // Lee el perfil y entra al panel que corresponde. Devuelve false si el perfil no existe.
+  const cargarPerfil = async (user: any): Promise<boolean> => {
+    const userDoc = await getDoc(doc(db, 'Usuarios', user.uid));
+    // La sesión cambió mientras se leía el perfil: este resultado ya no sirve.
+    if (auth.currentUser?.uid !== user.uid) return true;
+    if (!userDoc.exists()) return false;
+    const profile = userDoc.data();
+    setCurrentUser(user);
+    setUserProfile(profile);
+    setView(vistaSegunRol(profile.rol));
+    return true;
+  };
+
   useEffect(() => {
+    let primerAviso = true;
     const unsubscribe = onAuthStateChanged(auth, async (user) => {
+      if (authEnCurso.current) return;
+      const esInicio = primerAviso;
+      primerAviso = false;
       if (user) {
-        setCurrentUser(user);
-        const userDoc = await getDoc(doc(db, 'Usuarios', user.uid));
-        if (userDoc.exists()) {
-          const profile = userDoc.data();
-          setUserProfile(profile);
-          if (profile.rol === 'director') setView('director_dashboard');
-          else if (profile.rol === 'arquitecto') setView('arquitecto_dashboard');
-          else setView('user_home');
+        let mensaje = '';
+        try {
+          if (!(await cargarPerfil(user))) {
+            if (esInicio) {
+              mensaje = MENSAJE_SIN_PERFIL;
+              await signOut(auth);
+            } else {
+              // Alta de un arquitecto desde el panel del Director: la cuenta ya existe
+              // pero su perfil se está guardando. No hay que cerrar la sesión acá.
+              setCurrentUser(user);
+            }
+          }
+        } catch (e) {
+          console.error('Error al cargar el perfil:', e);
+          if (esInicio && !mensaje) mensaje = MENSAJE_ERROR_PERFIL;
+        }
+        if (mensaje) {
+          setAuthError(mensaje);
+          setView('login_usuario');
         }
       } else {
-        setCurrentUser(null);
-        setUserProfile(null);
+        limpiarSesion();
+        setView(v => v.startsWith('login_') ? v : 'user_home');
       }
       setLoading(false);
       const params = new URLSearchParams(window.location.search);
@@ -120,6 +166,7 @@ export default function App() {
   };
 
   const handleRegister = async (nombre: string, email: string, password: string, telefono: string, direccion: string) => {
+    authEnCurso.current = true;
     try {
       setAuthError('');
       const userCredential = await createUserWithEmailAndPassword(auth, email, password);
@@ -134,29 +181,47 @@ export default function App() {
         activo: true,
         fecha_registro: serverTimestamp()
       });
+      setCurrentUser(user);
       setUserProfile({ nombre, email, telefono, direccion, rol: 'usuario', estudio_id: ESTUDIO_ID });
       navigate('user_home');
     } catch (error: any) {
       if (error.code === 'auth/email-already-in-use') setAuthError('Ese email ya está registrado. Iniciá sesión.');
       else if (error.code === 'auth/weak-password') setAuthError('La contraseña debe tener al menos 6 caracteres.');
       else setAuthError('Error al registrarse. Intentá de nuevo.');
+    } finally {
+      authEnCurso.current = false;
     }
   };
 
   const handleLogin = async (email: string, password: string) => {
+    authEnCurso.current = true;
+    let ingreso = false;
     try {
       setAuthError('');
-      await signInWithEmailAndPassword(auth, email, password);
+      const { user } = await signInWithEmailAndPassword(auth, email, password);
+      ingreso = true;
+      if (!(await cargarPerfil(user))) {
+        setAuthError(MENSAJE_SIN_PERFIL);
+        limpiarSesion();
+        await signOut(auth);
+      }
     } catch (error: any) {
-      if (error.code === 'auth/user-not-found') setAuthError('No existe una cuenta con ese email.');
+      if (ingreso) {
+        console.error('Error al cargar el perfil:', error);
+        setAuthError(MENSAJE_ERROR_PERFIL);
+      }
+      else if (error.code === 'auth/user-not-found') setAuthError('No existe una cuenta con ese email.');
       else if (error.code === 'auth/wrong-password') setAuthError('Contraseña incorrecta.');
       else setAuthError('Error al iniciar sesión. Verificá tus datos.');
+    } finally {
+      authEnCurso.current = false;
     }
   };
 
   const handleLogout = async () => {
     await signOut(auth);
-    setView('user_home');
+    limpiarSesion();
+    navigate('user_home');
   };
 
   if (loading) return (
@@ -240,7 +305,7 @@ export default function App() {
                 <div style={{ ...styles.navItem, color: THEME.primary }} onClick={() => { navigate('user_registro'); setMenuOpen(false); }}>Registrarse</div>
               </>
             )}
-            <div style={{ ...styles.navItem, color: THEME.primary, borderTop: `1px solid ${THEME.softGray}`, marginTop: '10px' }} onClick={() => { navigate('login_tecnico'); setMenuOpen(false); }}>Acceso Profesional 🔐</div>
+            <div style={{ ...styles.navItem, color: THEME.primary, borderTop: `1px solid ${THEME.softGray}`, marginTop: '10px' }} onClick={() => navigate(currentUser && userProfile ? vistaSegunRol(userProfile.rol) : 'login_tecnico')}>Acceso Profesional 🔐</div>
           </nav>
         )}
       </header>
