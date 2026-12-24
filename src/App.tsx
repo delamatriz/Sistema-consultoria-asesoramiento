@@ -18,7 +18,7 @@ import ScreenTerminos from './ScreenTerminos';
 import { generarPDFCaso } from './generarPDF';
 import ScreenContacto from './ScreenContacto';
 const ESTUDIO_ID = 'DWo8vQwXQ1ScnLc015zU';
-const GEMINI_MODEL = 'gemini-3.8-flash';
+const GEMINI_MODEL = 'gemini-3.5-flash-lite';
 const GEMINI_TIMEOUT_MS = 60000;
 const GEMINI_ESPERAS_MS = [3000, 6000, 12000];
 
