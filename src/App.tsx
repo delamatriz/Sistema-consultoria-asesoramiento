@@ -18,6 +18,47 @@ import ScreenTerminos from './ScreenTerminos';
 import { generarPDFCaso } from './generarPDF';
 import ScreenContacto from './ScreenContacto';
 const ESTUDIO_ID = 'DWo8vQwXQ1ScnLc015zU';
+const GEMINI_MODEL = 'gemini-3.8-flash';
+const GEMINI_TIMEOUT_MS = 60000;
+const GEMINI_ESPERAS_MS = [3000, 6000, 12000];
+
+// Llama a Gemini con tiempo maximo por intento y reintentos ante 503/429.
+// Si falla, lanza un Error cuyo mensaje se puede mostrar al usuario.
+const generarConGemini = async (parts: any[]): Promise<string> => {
+  for (let intento = 0; ; intento++) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), GEMINI_TIMEOUT_MS);
+    let status = 0;
+    let data: any = null;
+    try {
+      const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-goog-api-key': import.meta.env.VITE_GEMINI_API_KEY },
+        body: JSON.stringify({ contents: [{ parts }] }),
+        signal: controller.signal
+      });
+      status = res.status;
+      if (res.ok) data = await res.json();
+    } catch (e) {
+      console.error('Error Gemini:', e);
+      throw new Error(controller.signal.aborted
+        ? 'La IA tardó demasiado en responder, probá de nuevo en unos minutos.'
+        : 'No se pudo conectar con la IA. Revisá tu conexión y probá de nuevo.');
+    } finally {
+      clearTimeout(timer);
+    }
+    if (data) {
+      const texto = (data.candidates?.[0]?.content?.parts?.[0]?.text || '').replace(/\*\*/g, '');
+      if (!texto) throw new Error('La IA no devolvió ningún texto, probá de nuevo.');
+      return texto;
+    }
+    console.error('Error Gemini: HTTP', status);
+    const saturada = status === 503 || status === 429;
+    if (!saturada) throw new Error(`No se pudo generar el borrador (error ${status}).`);
+    if (intento >= GEMINI_ESPERAS_MS.length) throw new Error('La IA está saturada, probá de nuevo en unos minutos.');
+    await new Promise(r => setTimeout(r, GEMINI_ESPERAS_MS[intento]));
+  }
+};
 
 const THEME = {
   primary: '#B21F24',
@@ -987,6 +1028,7 @@ function PanelBFicha({ caseId, onBack, onAdvanced, isDirectorView }: any) {
   const [notaInterna, setNotaInterna] = useState('');
   const [diagnostico, setDiagnostico] = useState('');
   const [generandoIA, setGenerandoIA] = useState(false);
+  const [errorIA, setErrorIA] = useState('');
   const [guardando, setGuardando] = useState(false);
   const [seleccionado, setSeleccionado] = useState<string|null>(null); const [arquitectos, setArquitectos] = useState<any[]>([]); const [asignando, setAsignando] = useState(false);
   const [enviado, setEnviado] = useState(false);
@@ -1195,19 +1237,14 @@ function PanelBFicha({ caseId, onBack, onAdvanced, isDirectorView }: any) {
                 <button
                   onClick={async () => {
                     setGenerandoIA(true);
+                    setErrorIA('');
                     try {
                       const prompt = 'Sos un arquitecto con mas de 20 anos de experiencia, especializado en patologias edilicias, arquitectura, construccion y normativa edilicia. Tu expertise principal es el diagnostico y rehabilitacion de edificios de propiedad horizontal, con profundo conocimiento de la normativa vigente en Uruguay y la region. Analiza el siguiente caso y genera un borrador de diagnostico tecnico profesional. DESCRIPCION DEL PROBLEMA: ' + caso.descripcion + ' DIRECCION DEL INMUEBLE: ' + caso.direccion_inmueble + ' Si el caso refiere a una patologia edilicia: identificar la patologia mas probable con su denominacion tecnica, explicar las causas tecnicas mas frecuentes, evaluar el nivel de urgencia, redactarse de forma clara y profesional, tener entre 150 y 250 palabras, concluir con una recomendacion de actuacion. Si el caso refiere a otra consulta tecnica responde con criterio profesional con la misma extension cerrando con una recomendacion. No incluyas disclaimers ni menciones a la IA. Responde directamente con el diagnostico. Si la descripcion del problema es vaga, insuficiente o no aporta datos tecnicos concretos, NO inventes un diagnostico. En ese caso responde solicitando informacion adicional especifica que necesitas para poder diagnosticar correctamente, como: tipo de manchas, ubicacion exacta, antiguedad del problema, condiciones del entorno, etc.';
                       const fotoParts = await Promise.all((caso.fotos_urls||[]).slice(0,3).map(async (url:string) => { const r = await fetch(url); const blob = await r.blob(); const b64 = await new Promise<string>(res => { const fr = new FileReader(); fr.onload = () => res((fr.result as string).split(',')[1]); fr.readAsDataURL(blob); }); return { inlineData: { mimeType: blob.type || 'image/jpeg', data: b64 } }; }));
-                      const res = await fetch('https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-latest:generateContent', {
-                        method: 'POST',
-                        headers: { 'Content-Type': 'application/json', 'X-goog-api-key': import.meta.env.VITE_GEMINI_API_KEY },
-                        body: JSON.stringify({ contents: [{ parts: [...fotoParts, { text: prompt }] }] })
-                      });
-                      const data = await res.json();
-                      const texto = data.candidates?.[0]?.content?.parts?.[0]?.text || '';
-                      setDiagnostico(texto);
-                    } catch (e) {
-                      console.error('Error Gemini:', e);
+                      setDiagnostico(await generarConGemini([...fotoParts, { text: prompt }]));
+                    } catch (e: any) {
+                      console.error('Error al generar borrador:', e);
+                      setErrorIA(e?.name === 'Error' ? e.message : 'No se pudo generar el borrador, probá de nuevo.');
                     }
                     setGenerandoIA(false);
                   }}
@@ -1217,6 +1254,7 @@ function PanelBFicha({ caseId, onBack, onAdvanced, isDirectorView }: any) {
                   {generandoIA ? 'Generando borrador...' : 'Generar borrador con IA'}
                 </button>
               )}
+              {errorIA && <p role="alert" style={{ color: '#B21F24', fontSize: '12px', margin: '0 0 10px 0' }}>{errorIA}</p>}
               <textarea
                 placeholder="Redacta tu respuesta tecnica profesional..."
                 value={diagnostico}
