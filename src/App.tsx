@@ -1,7 +1,8 @@
 ﻿import React, { useState, useRef, useEffect } from 'react';
-import { auth, db, storage } from './firebase/config';
+import { auth, authAlta, db, storage } from './firebase/config';
 import {
   createUserWithEmailAndPassword,
+  deleteUser,
   signInWithEmailAndPassword,
   signOut,
   onAuthStateChanged
@@ -1929,11 +1930,13 @@ const handleEliminarArquitecto = async (uid: string) => {
       return;
     }
     setEnviando(true);
+    let cuentaCreada: any = null;
     try {
-      const { createUserWithEmailAndPassword } = await import('firebase/auth');
       const tempPassword = 'Temp' + Math.random().toString(36).slice(2, 8) + '!';
-      const userCredential = await createUserWithEmailAndPassword(auth, emailInvitacion, tempPassword);
-   await setDoc(doc(db, 'Usuarios', userCredential.user.uid), {
+      const userCredential = await createUserWithEmailAndPassword(authAlta, emailInvitacion, tempPassword);
+      cuentaCreada = userCredential.user;
+      // El perfil se escribe con la instancia principal, que sigue con la sesión del Director.
+      await setDoc(doc(db, 'Usuarios', userCredential.user.uid), {
         nombre: nombreInvitacion,
         email: emailInvitacion,
         telefono: telefono,
@@ -1950,13 +1953,29 @@ const handleEliminarArquitecto = async (uid: string) => {
       setNombreInvitacion('');
       fetchData();
     } catch (e: any) {
-      if (e.code === 'auth/email-already-in-use') {
+      console.error('Error al agregar el arquitecto:', e);
+      if (cuentaCreada) {
+        // Falló el perfil: se borra la cuenta para poder reintentar con el mismo email.
+        try {
+          await deleteUser(cuentaCreada);
+          setMensaje('❌ No se pudo guardar el perfil del arquitecto. La cuenta no quedó creada: podés intentar de nuevo.');
+        } catch (errorBorrado) {
+          console.error('Error al borrar la cuenta sin perfil:', errorBorrado);
+          setMensaje(`❌ La cuenta de ${emailInvitacion} se creó, pero sin perfil. Borrala desde Firebase Authentication antes de reintentar.`);
+        }
+      } else if (e.code === 'auth/email-already-in-use') {
         setMensaje('❌ Ese email ya está registrado en el sistema.');
+      } else if (e.code === 'auth/invalid-email') {
+        setMensaje('❌ El email no es válido.');
+      } else if (e.code === 'auth/weak-password' || e.code === 'auth/password-does-not-meet-requirements') {
+        setMensaje('❌ Firebase rechazó la contraseña temporal por débil. Intentá de nuevo.');
       } else {
         setMensaje('❌ Error al agregar el arquitecto. Intentá de nuevo.');
       }
+    } finally {
+      await signOut(authAlta).catch(e => console.error('Error al cerrar la sesión secundaria:', e));
+      setEnviando(false);
     }
-    setEnviando(false);
   };
 
   return (
