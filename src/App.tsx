@@ -558,6 +558,8 @@ function ScreenCarga({ onNext, currentUser, userProfile, onLoginRequired }: any)
           usuario_email: currentUser.email,
           direccion_inmueble: direccionInmueble,
           descripcion,
+          asunto: 'Nueva consulta - De La Matriz Arquitectos',
+          mensaje: 'Se recibió una nueva consulta.\n\nUsuario: ' + (userProfile?.nombre || '-') + '\nEmail: ' + (currentUser.email || '-') + '\nInmueble: ' + direccionInmueble + '\nDescripción: ' + descripcion,
           destinatario: 'delamatriz@gmail.com'
         }, 'd1aTzq_ytY2X8Mrdn');
       } catch(emailErr) {
@@ -692,7 +694,7 @@ function ScreenDetalle({ caseId, onBack, onEscalate, onAsignar }: any) {
       setLoading(false);
     });
   }, [caseId]); useEffect(() => { if (!caseId) return; getDocs(collection(db, 'Estudios', ESTUDIO_ID, 'Casos', caseId, 'Actuaciones')).then(snap => { setActuaciones(snap.docs.map(d => ({ id: d.id, ...d.data() }))); }); }, [caseId]);
-  const asignarArquitecto = async (arquitectoId: string, arquitectoNombre: string) => { if (!seleccionado) return; setAsignando(true); try { await updateDoc(doc(db,'Estudios',ESTUDIO_ID,'Casos',seleccionado),{arquitecto_asignado:arquitectoId,arquitecto_nombre:arquitectoNombre,estado:'EN ANÁLISIS'}); setCaso((prev: any) => ({...prev,arquitecto_asignado:arquitectoId,arquitecto_nombre:arquitectoNombre,estado:'EN ANÁLISIS'})); setSeleccionado(null); try { const arqSnap = await getDoc(doc(db,'Usuarios',arquitectoId)); if (arqSnap.exists()) { const emailjs = await import('@emailjs/browser'); await emailjs.send('delamatriz','template_no31o7y',{asunto:'Nuevo caso asignado - De La Matriz',mensaje:'Hola '+arquitectoNombre+', se te asigno un nuevo caso.\n\nInmueble: '+(caso?.direccion_inmueble||'')+'\nDescripcion: '+(caso?.descripcion||''),destinatario:arqSnap.data().email},'d1aTzq_ytY2X8Mrdn'); } } catch(emailErr) { console.error('Email arquitecto:',emailErr); } } catch(e) { console.error('Error asignando:',e); } setAsignando(false); };
+  const asignarArquitecto = async (arquitectoId: string, arquitectoNombre: string) => { if (!seleccionado) return; setAsignando(true); try { await updateDoc(doc(db,'Estudios',ESTUDIO_ID,'Casos',seleccionado),{arquitecto_asignado:arquitectoId,arquitecto_nombre:arquitectoNombre,estado:'EN ANÁLISIS'}); setCaso((prev: any) => ({...prev,arquitecto_asignado:arquitectoId,arquitecto_nombre:arquitectoNombre,estado:'EN ANÁLISIS'})); setSeleccionado(null); try { const arqSnap = await getDoc(doc(db,'Usuarios',arquitectoId)); if (arqSnap.exists()) { const emailjs = await import('@emailjs/browser'); await emailjs.send('delamatriz','template_no31o7y',{asunto:'Nuevo caso asignado - De La Matriz',mensaje:'Hola '+arquitectoNombre+', se te asigno un nuevo caso.\n\nUsuario: '+(caso?.usuario_nombre||'-')+'\nEmail: '+(caso?.usuario_email||'-')+'\nInmueble: '+(caso?.direccion_inmueble||'-')+'\nDescripción: '+(caso?.descripcion||'-'),destinatario:arqSnap.data().email},'d1aTzq_ytY2X8Mrdn'); } } catch(emailErr) { console.error('Email arquitecto:',emailErr); } } catch(e) { console.error('Error asignando:',e); } setAsignando(false); };
   if (loading) return <div style={styles.container}><p style={{ color: '#6E6E73' }}>Cargando...</p></div>;
 
   return (
@@ -819,7 +821,7 @@ function PanelCDirector({ currentUser, userProfile, onCase, onConfig, onTeam, on
           const emailjs = await import('@emailjs/browser');
           await emailjs.send('delamatriz', 'template_no31o7y', {
             asunto: 'Nuevo caso asignado - De La Matriz',
-            mensaje: 'Hola ' + arquitectoNombre + ', se te asigno un nuevo caso.\n\nInmueble: ' + (casoActual?.direccion_inmueble || '') + '\nDescripcion: ' + (casoActual?.descripcion || ''),
+            mensaje: 'Hola ' + arquitectoNombre + ', se te asigno un nuevo caso.\n\nUsuario: ' + (casoActual?.usuario_nombre || '-') + '\nEmail: ' + (casoActual?.usuario_email || '-') + '\nInmueble: ' + (casoActual?.direccion_inmueble || '-') + '\nDescripción: ' + (casoActual?.descripcion || '-'),
             destinatario: arqData.email
           }, 'd1aTzq_ytY2X8Mrdn');
         }
@@ -1116,7 +1118,7 @@ function PanelBFicha({ caseId, onBack, onAdvanced, isDirectorView }: any) {
     });
   }, [caseId]); useEffect(() => { if (!caseId) return; getDocs(collection(db,'Estudios',ESTUDIO_ID,'Casos',caseId,'Actuaciones')).then(snap => { setActuaciones(snap.docs.map(d => ({id:d.id,...d.data()}))); }); }, [caseId]);
   useEffect(() => { if (!seleccionado) return; const q = query(collection(db,'Usuarios'), where('rol','==','arquitecto'), where('estudio_id','==',ESTUDIO_ID)); getDocs(q).then(snap => setArquitectos(snap.docs.map(d => ({id:d.id,...d.data()})))); }, [seleccionado]);
-  const asignarArquitecto = async (arquitectoId: string, arquitectoNombre: string) => { if (!seleccionado) return; setAsignando(true); try { await updateDoc(doc(db,'Estudios',ESTUDIO_ID,'Casos',seleccionado),{arquitecto_asignado:arquitectoId,arquitecto_nombre:arquitectoNombre,estado:'EN ANÁLISIS'}); setCaso((prev: any) => ({...prev,arquitecto_asignado:arquitectoId,arquitecto_nombre:arquitectoNombre,estado:'EN ANÁLISIS'})); setSeleccionado(null); try { const arqSnap = await getDoc(doc(db,'Usuarios',arquitectoId)); if (arqSnap.exists()) { const emailjs = await import('@emailjs/browser'); await emailjs.send('delamatriz','template_no31o7y',{asunto:'Nuevo caso asignado - De La Matriz',mensaje:'Hola '+arquitectoNombre+', se te asigno un nuevo caso.\n\nInmueble: '+(caso?.direccion_inmueble||'')+'\nDescripcion: '+(caso?.descripcion||''),destinatario:arqSnap.data().email},'d1aTzq_ytY2X8Mrdn'); } } catch(emailErr) { console.error('Email arquitecto:',emailErr); } } catch(e) { console.error('Error asignando:',e); } setAsignando(false); };
+  const asignarArquitecto = async (arquitectoId: string, arquitectoNombre: string) => { if (!seleccionado) return; setAsignando(true); try { await updateDoc(doc(db,'Estudios',ESTUDIO_ID,'Casos',seleccionado),{arquitecto_asignado:arquitectoId,arquitecto_nombre:arquitectoNombre,estado:'EN ANÁLISIS'}); setCaso((prev: any) => ({...prev,arquitecto_asignado:arquitectoId,arquitecto_nombre:arquitectoNombre,estado:'EN ANÁLISIS'})); setSeleccionado(null); try { const arqSnap = await getDoc(doc(db,'Usuarios',arquitectoId)); if (arqSnap.exists()) { const emailjs = await import('@emailjs/browser'); await emailjs.send('delamatriz','template_no31o7y',{asunto:'Nuevo caso asignado - De La Matriz',mensaje:'Hola '+arquitectoNombre+', se te asigno un nuevo caso.\n\nUsuario: '+(caso?.usuario_nombre||'-')+'\nEmail: '+(caso?.usuario_email||'-')+'\nInmueble: '+(caso?.direccion_inmueble||'-')+'\nDescripción: '+(caso?.descripcion||'-'),destinatario:arqSnap.data().email},'d1aTzq_ytY2X8Mrdn'); } } catch(emailErr) { console.error('Email arquitecto:',emailErr); } } catch(e) { console.error('Error asignando:',e); } setAsignando(false); };
   const handleValidarYNotificar = async () => {
     if (!diagnostico.trim()) return;
     setGuardando(true);
