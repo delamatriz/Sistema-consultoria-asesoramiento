@@ -1,5 +1,6 @@
 import emailjs from '@emailjs/browser';
 import React, { useState } from 'react';
+import { EMAILJS_PUBLIC_KEY } from './emailjsConfig';
 
 function ScreenContacto({ onBack }: any) {
   const [nombre, setNombre] = useState('');
@@ -27,7 +28,7 @@ function ScreenContacto({ onBack }: any) {
           subject: asunto || 'Consulta general',
           message: mensaje,
         },
-        'd1aTzq_ytY2X8Mrdn'
+        EMAILJS_PUBLIC_KEY
       );
       setEnviado(true);
       setNombre('');
